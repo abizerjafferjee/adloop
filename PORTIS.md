@@ -1,6 +1,7 @@
 # Portis notes on this AdLoop branch
 
-This is [kLOsk/adloop](https://github.com/kLOsk/adloop) with one safety patch.
+This is [kLOsk/adloop](https://github.com/kLOsk/adloop) with one safety patch
+and one added tool (shared budgets).
 The `portis` branch starts at upstream release 0.42.0 (`41b4ee3`, 12 November
 2026), the version we read before using it.
 
@@ -26,6 +27,21 @@ Files: `src/adloop/safety/approval.py` (`unconfirmed_apply_refusal`),
 `src/adloop/safety/preview.py` (`ChangePlan.dialog_confirmed_at`),
 `src/adloop/server.py` (`confirm_and_apply`) and
 `tests/test_confirmation_dialog.py`.
+
+## Added tool: `draft_shared_budget`
+
+Upstream can change a budget's amount but cannot create a shared budget or
+move campaigns onto one. `draft_shared_budget(campaign_ids, daily_budget,
+budget_name)` does both in one atomic Google Ads mutate, through the normal
+preview, dry run and confirm flow. It checks `max_daily_budget`, always needs
+a double confirmation, and refuses at apply if any campaign's budget changed
+after the preview. Old budgets are left untouched.
+
+Files: `src/adloop/ads/shared_budgets.py` (all of the logic),
+`tests/test_portis_shared_budgets.py`, plus two small hooks: one entry in the
+dispatch table in `src/adloop/ads/write.py` (`_dispatch_ads_plan`) and the
+tool wrapper in `src/adloop/server.py`. If upstream adds its own shared-budget
+tool, compare and drop ours.
 
 ## Settings we rely on
 

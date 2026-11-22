@@ -4290,6 +4290,46 @@ def draft_ad_group(
     )
 
 
+@_tool(title="Draft a shared budget", annotations=_WRITE, tags={"ads"})
+@_safe
+def draft_shared_budget(
+    campaign_ids: _StrList,
+    daily_budget: float,
+    budget_name: str,
+    customer_id: str = "",
+) -> dict:
+    """Create a new shared budget and move campaigns onto it — returns a PREVIEW.
+
+    Portis addition. One atomic request creates a shared daily budget
+    (standard delivery) and points every listed campaign at it, so they draw
+    from one amount together. Their old budgets are not edited; another
+    campaign still on one of them keeps it. To change the amount of an
+    existing shared budget later, use update_campaign on any campaign using it.
+
+    The amount must be within safety.max_daily_budget. The preview lists each
+    campaign's current budget and always needs a double confirmation; apply
+    refuses if any campaign's budget changed after the preview. The dry run
+    sends the request to Google with validate_only. The returned plan_id is
+    applied with confirm_and_apply.
+
+    Args:
+        campaign_ids: Two or more numeric campaign IDs to share the budget.
+        daily_budget: Daily amount for all of them together, in the account's
+            currency (not micros).
+        budget_name: Name of the new budget; must not already exist.
+        customer_id: Ads account ID. Defaults to the configured account.
+    """
+    from adloop.ads.shared_budgets import draft_shared_budget as _impl
+
+    return _impl(
+        current_config(),
+        customer_id=customer_id or current_config().ads.customer_id,
+        campaign_ids=campaign_ids,
+        daily_budget=daily_budget,
+        budget_name=budget_name,
+    )
+
+
 @_tool(title="Draft campaign changes", annotations=_WRITE, tags={"ads"})
 @_safe
 def update_campaign(
