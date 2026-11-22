@@ -4855,6 +4855,8 @@ def _dispatch_ads_plan(client: object, cid: str, plan: object) -> dict:
     from adloop.ads.pmax import apply_asset_group_signals as _apply_asset_group_signals
     from adloop.ads.pmax import apply_pmax_product_filter as _apply_pmax_product_filter
     from adloop.ads.recommendations import _apply_dismiss_recommendations
+    # Portis addition: shared budgets live in their own module.
+    from adloop.ads.shared_budgets import _apply_create_shared_budget
     from adloop.ads.recommendation_subscriptions import (
         _apply_pause_recommendation_subscriptions,
     )
@@ -4874,6 +4876,7 @@ def _dispatch_ads_plan(client: object, cid: str, plan: object) -> dict:
         "update_pmax_product_filter": _apply_pmax_product_filter,
         "create_ad_group": _apply_create_ad_group,
         "update_campaign": _apply_update_campaign,
+        "create_shared_budget": _apply_create_shared_budget,
         "update_ad_group": _apply_update_ad_group,
         "create_responsive_search_ad": _apply_create_rsa,
         "update_responsive_search_ad": _apply_update_rsa,
