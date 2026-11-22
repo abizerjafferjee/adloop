@@ -148,9 +148,68 @@ def test_an_unreadable_dry_run_counts_as_a_real_apply():
     assert server._wants_real_apply({"dry_run": None}) is True
 
 
-async def test_apps_without_dialogs_keep_the_chat_flow(fake_apply):
+async def test_apps_without_dialogs_are_refused_a_real_apply(fake_apply):
+    """Fail closed: with neither a card nor a dialog, the model's own
+    dry_run=false must not change the account."""
+    from adloop.safety.preview import get_plan
+
+    plan_id = _plan()
+    result, asked = await _call(plan_id)
+
+    assert result["status"] == "CONFIRMATION_UNAVAILABLE"
+    assert "Do not retry" in result["message"]
+    assert asked == []
+    assert fake_apply == []
+    assert get_plan(plan_id) is not None  # the plan stays pending
+
+
+async def test_apps_without_dialogs_still_dry_run(fake_apply):
+    plan_id = _plan()
+    status, _ = await _apply(plan_id, dry_run=True)
+    assert status == "DRY_RUN_SUCCESS"
+    assert fake_apply == [(plan_id, True)]
+
+
+async def test_chat_approval_switch_lets_apps_without_dialogs_apply(fake_apply, tmp_path):
+    runtime.set_default_config(_config(tmp_path, allow_chat_approval=True))
     status, _ = await _apply(_plan())
     assert status == "APPLIED"
+
+
+async def test_a_dialog_confirmation_is_used_once(fake_apply):
+    from adloop.safety.preview import get_plan
+
+    plan_id = _plan()
+    status, asked = await _apply(plan_id, answer={"apply": True})
+    assert status == "APPLIED" and asked
+    plan = get_plan(plan_id)  # the fake apply leaves the plan in the store
+    assert plan is not None and plan.dialog_confirmed_at == ""
+
+    # The same plan from an app without dialogs: the earlier yes does not carry over.
+    status, _ = await _apply(plan_id)
+    assert status == "CONFIRMATION_UNAVAILABLE"
+    assert fake_apply == [(plan_id, False)]
+
+
+async def test_a_stale_confirmation_does_not_apply(fake_apply):
+    from datetime import datetime, timedelta, timezone
+
+    stale = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+    status, _ = await _apply(_plan(dialog_confirmed_at=stale))
+    assert status == "CONFIRMATION_UNAVAILABLE"
+    assert fake_apply == []
+
+
+async def test_a_declined_dialog_leaves_no_confirmation(fake_apply):
+    from adloop.safety.preview import get_plan
+
+    plan_id = _plan()
+    status, _ = await _apply(plan_id, answer=ElicitResult(action="decline"))
+    assert status == "NOT_CONFIRMED"
+    assert get_plan(plan_id).dialog_confirmed_at == ""
+    status, _ = await _apply(plan_id)
+    assert status == "CONFIRMATION_UNAVAILABLE"
+    assert fake_apply == []
 
 
 async def test_dry_runs_are_never_asked(fake_apply):
@@ -185,11 +244,14 @@ async def test_no_dialog_for_an_operation_blocked_after_the_draft(fake_apply, tm
     assert asked == []
 
 
-async def test_hosted_servers_skip_the_dialog_on_the_older_protocol(fake_apply):
+async def test_hosted_servers_refuse_on_the_older_protocol(fake_apply):
+    """A hosted server cannot show the dialog on the older protocol, so the
+    real apply is refused instead of falling back to the chat flow."""
     runtime.set_deployment_mode("server")
     status, asked = await _apply(_plan(), answer={"apply": False}, mode="legacy")
-    assert status == "APPLIED"
+    assert status == "CONFIRMATION_UNAVAILABLE"
     assert asked == []
+    assert fake_apply == []
 
 
 async def test_stable_keys_still_seal_the_round_trip(fake_apply):

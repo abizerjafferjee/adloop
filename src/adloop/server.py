@@ -5892,6 +5892,10 @@ def confirm_and_apply(
     an app that receives the dialog but never answers it gets
     CONFIRMATION_UNANSWERED on the next call, with the ways out.
 
+    No card and no dialog: dry_run=false is REFUSED with status
+    CONFIRMATION_UNAVAILABLE and nothing changes, unless the owner allowed
+    approval in chat. Do not retry; tell the user. Dry runs still work.
+
     Args:
         plan_id: The plan_id returned by a prior draft_*, update_*, add_*,
             pause/enable/remove or other preview tool call. An unknown or
@@ -5900,10 +5904,15 @@ def confirm_and_apply(
             applies the change for real.
     """
     from adloop.ads.write import confirm_and_apply as _impl
-    from adloop.safety.approval import DIALOG_NOTE, chat_apply_refusal, dialog_expected
+    from adloop.safety.approval import (
+        DIALOG_NOTE,
+        chat_apply_refusal,
+        dialog_expected,
+        unconfirmed_apply_refusal,
+    )
 
     if not dry_run:
-        refusal = chat_apply_refusal(plan_id)
+        refusal = chat_apply_refusal(plan_id) or unconfirmed_apply_refusal(plan_id)
         if refusal is not None:
             return refusal
     result = _impl(current_config(), plan_id=plan_id, dry_run=dry_run)
