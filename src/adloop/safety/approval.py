@@ -18,8 +18,12 @@ dialog instead: before ``confirm_and_apply(dry_run=false)`` runs, the server
 asks the user directly, and a decline changes nothing. On the 2026-07-28
 protocol the dialog is an ``InputRequiredResult`` round trip, which works on
 a stateless server; on older protocols it is a server-initiated request,
-used only self-hosted, where the connection can carry it. Apps with neither
-keep the chat flow unchanged.
+used only self-hosted, where the connection can carry it.
+
+Apps with neither are refused a real apply (``CONFIRMATION_UNAVAILABLE``)
+unless ``safety.allow_chat_approval`` is on, so the model's word alone never
+changes an account. A real apply runs only after a card click or an accepted
+dialog for that plan; see ``unconfirmed_apply_refusal``.
 """
 
 from __future__ import annotations
@@ -729,12 +733,92 @@ async def confirm_in_dialog(context: Any, plan_id: str) -> Any | None:
 
         if deployment_mode() == "server":
             # A stateless hosted server cannot push a request to the app on
-            # the older protocol; that app keeps the chat flow.
+            # the older protocol; unconfirmed_apply_refusal then refuses the
+            # apply unless chat approval is on.
             return None
         answer = await context.elicit(message, response_type)
         action = getattr(answer, "action", None)
         content = getattr(answer, "data", None)
 
     if not (reason := _refusal(plan, action, content)):
+        _mark_confirmed(plan, True)
         return None
     return ToolResult(structured_content=_not_confirmed(plan, reason))
+
+
+# ---------------------------------------------------------------------------
+# Fail closed: no real apply without a human confirmation
+# ---------------------------------------------------------------------------
+
+# The dialog is answered and the apply runs in the same tool call, so a
+# confirmation is only ever needed for a moment. Anything older is stale.
+_CONFIRMATION_TTL_SECONDS = 120
+
+
+def _mark_confirmed(plan: ChangePlan, confirmed: bool) -> None:
+    """Record (or clear) that the user accepted the dialog for this plan."""
+    from datetime import datetime, timezone
+
+    from adloop.safety.preview import store_plan
+
+    plan.dialog_confirmed_at = datetime.now(timezone.utc).isoformat() if confirmed else ""
+    store_plan(plan)
+
+
+def _take_confirmation(plan: ChangePlan) -> bool:
+    """Consume the plan's dialog confirmation; True when it was fresh."""
+    from datetime import datetime, timezone
+
+    stamp = plan.dialog_confirmed_at
+    if not stamp:
+        return False
+    _mark_confirmed(plan, False)  # one confirmation, one apply
+    try:
+        age = (datetime.now(timezone.utc) - datetime.fromisoformat(stamp)).total_seconds()
+    except ValueError:
+        return False
+    return 0 <= age <= _CONFIRMATION_TTL_SECONDS
+
+
+def unconfirmed_apply_refusal(plan_id: str) -> dict | None:
+    """The refusal for a real apply no human confirmed, or None when it may run.
+
+    A real apply runs after a click on the approval card, after the user
+    accepted the confirmation dialog for this plan, or when the owner chose
+    chat approval (``safety.allow_chat_approval``). Anything else, such as an
+    app that shows neither cards nor dialogs, is refused, so the model's own
+    ``confirm_and_apply(dry_run=false)`` never changes an account by itself.
+    """
+    from adloop.runtime import current_config
+    from adloop.safety.guards import blocked_operation_error
+    from adloop.safety.preview import get_plan
+
+    if card_click_active():
+        return None
+    safety = current_config().safety
+    if safety.allow_chat_approval or safety.require_dry_run:
+        # Chat approval was chosen, or the apply turns into a dry run anyway.
+        return None
+    plan = get_plan(plan_id)
+    if plan is None:
+        return None  # confirm_and_apply reports the unknown plan
+    if safety.two_phase_apply and plan.dry_run_result is None:
+        return None  # confirm_and_apply refuses with DRY_RUN_REQUIRED
+    if blocked_operation_error(plan.operation, safety) is not None:
+        return None  # confirm_and_apply refuses with BLOCKED
+    if _take_confirmation(plan):
+        return None
+    return {
+        "status": "CONFIRMATION_UNAVAILABLE",
+        "plan_id": plan.plan_id,
+        "operation": plan.operation,
+        "message": (
+            "Nothing was changed. This AdLoop install applies a real change only "
+            "after the user confirms it in a dialog shown by their app (or on an "
+            "approval card), and none was confirmed for this plan: the app may not "
+            "support confirmation dialogs. Do not retry on your own. Tell the user; "
+            "the plan stays pending. They can apply it from an app that shows "
+            "AdLoop's confirmation dialog, or the owner can allow approval in chat "
+            "with safety.allow_chat_approval: true in ~/.adloop/config.yaml."
+        ),
+    }

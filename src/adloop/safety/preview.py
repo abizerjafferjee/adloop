@@ -31,6 +31,12 @@ class ChangePlan:
     # the dialog but never answers it would otherwise leave every retry
     # waiting until its own timeout; see approval.confirm_in_dialog.
     dialog_requested_at: str = ""
+    # When the user accepted the confirmation dialog for this plan (ISO
+    # timestamp, "" when not). Only approval.confirm_in_dialog sets it, and
+    # the next real apply consumes it. Without it, a card click or
+    # safety.allow_chat_approval, a real apply is refused; see
+    # approval.unconfirmed_apply_refusal.
+    dialog_confirmed_at: str = ""
 
     # Payload the applier needs but a preview must never show: an upload's rows
     # (the caller id cannot be hashed, so call uploads carry raw phone numbers),
