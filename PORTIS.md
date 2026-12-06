@@ -2,8 +2,10 @@
 
 This is [kLOsk/adloop](https://github.com/kLOsk/adloop) with one safety patch
 and one added tool (shared budgets).
-The `portis` branch starts at upstream release 0.42.0 (`41b4ee3`, 12 November
-2026), the version we read before using it.
+The `portis` branch sits on upstream release 0.49.3 (`31fa115`, 4 December
+2026), the version we last reviewed. It moved up from 0.42.0 (`41b4ee3`) on
+6 December 2026; upstream still keeps the chat flow for apps without cards or
+dialogs and has no shared-budget tool, so both Portis changes are still needed.
 
 ## What the patch changes
 
@@ -80,7 +82,7 @@ Never update automatically. To move to a newer upstream release:
 1. `git fetch upstream`
 2. Read the diff, especially `src/adloop/safety/` and anything that calls
    `.mutate(` or `confirm_and_apply`:
-   `git diff 41b4ee3 upstream/main -- src/adloop/safety src/adloop/server.py`
+   `git diff 31fa115 upstream/main -- src/adloop/safety src/adloop/server.py`
 3. Rebase `portis` onto the reviewed commit and run `uv run pytest`.
 4. Update the commit and date at the top of this file.
 
