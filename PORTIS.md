@@ -86,6 +86,14 @@ Never update automatically. To move to a newer upstream release:
 3. Rebase `portis` onto the reviewed commit and run `uv run pytest`.
 4. Update the commit and date at the top of this file.
 
+### Remotes
+
+- `origin` = our public fork, https://github.com/abizerjafferjee/adloop
+  (its `main` follows upstream). `portis` is our branch.
+- `upstream` = https://github.com/kLOsk/adloop
+- To sync: in a worktree on `portis`, `git fetch upstream && git rebase upstream/main`,
+  then `git push --force-with-lease origin portis`.
+
 ## Set up later
 
 These were skipped in `adloop init` on 15 November 2026. You don't need to
